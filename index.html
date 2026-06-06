@@ -1,0 +1,1786 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PT XYZ MES — Sistem Monitoring Produksi</title>
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600;700&family=DM+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    <!-- Tabler Icons -->
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.2.0/tabler-icons.min.css">
+    <!-- ChartJS -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'selector',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['DM Sans', 'sans-serif'],
+                        mono: ['DM Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <style>
+        :root {
+            --bg: #F4F6F9;
+            --surface: #FFFFFF;
+            --surface2: #F8F9FA;
+            --border: #E5E7EB;
+            --text: #111827;
+            --text-secondary: #4B5563;
+            --blue-brand: #1E3A8A;
+            --emerald-brand: #059669;
+            --rose-brand: #DC2626;
+            --amber-brand: #D97706;
+        }
+        
+        .dark {
+            --bg: #0B0F19;
+            --surface: #151B2C;
+            --surface2: #1E2640;
+            --border: #2D3748;
+            --text: #F3F4F6;
+            --text-secondary: #9CA3AF;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            transition: background-color 0.2s, color 0.2s;
+        }
+
+        .custom-card {
+            background-color: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+
+        .sidebar-item-active {
+            background-color: rgba(30, 58, 138, 0.1);
+            color: #3B82F6;
+            border-left: 4px solid #3B82F6;
+        }
+        
+        .dark .sidebar-item-active {
+            background-color: rgba(59, 130, 246, 0.15);
+            color: #60A5FA;
+            border-left: 4px solid #60A5FA;
+        }
+
+        .rbac-hidden {
+            display: none !important;
+        }
+
+        /* Access Denied overlay inside module container */
+        .access-denied-container {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 400px;
+            text-align: center;
+        }
+
+        /* Pulse animation for running/live indicator */
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.9); }
+        }
+        .live-pulse {
+            animation: pulse 2s infinite;
+        }
+        
+        /* Toggle Switch for RBAC matrix */
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 44px;
+            height: 22px;
+        }
+        .switch input { 
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        .slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background-color: #CBD5E1;
+            transition: .3s;
+            border-radius: 34px;
+        }
+        .slider:before {
+            position: absolute;
+            content: "";
+            height: 16px; width: 16px;
+            left: 3px; bottom: 3px;
+            background-color: white;
+            transition: .3s;
+            border-radius: 50%;
+        }
+        input:checked + .slider {
+            background-color: #059669;
+        }
+        input:checked + .slider:before {
+            transform: translateX(22px);
+        }
+    </style>
+</head>
+<body class="font-sans antialiased text-sm">
+
+    <!-- LOGIN SCREEN -->
+    <div id="login-screen" class="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-900 bg-opacity-70 backdrop-blur-md px-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-md p-8 shadow-2xl transition-all">
+            <div class="text-center mb-6">
+                <div class="inline-flex items-center justify-center w-14 height-14 p-3 bg-blue-600 text-white rounded-xl mb-4 shadow-lg shadow-blue-500/30">
+                    <i class="ti ti-building-factory-2 text-2xl"></i>
+                </div>
+                <h2 class="text-2xl font-bold text-slate-800 dark:text-white">PT XYZ Manufacturing</h2>
+                <p class="text-slate-500 dark:text-slate-400 text-xs mt-1">Manufacturing Execution System (MES) v3.1</p>
+            </div>
+
+            <!-- Role Selector simulation -->
+            <div class="mb-5">
+                <label class="block text-xs font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">Pilih Akun / Hak Akses</label>
+                <div class="grid grid-cols-2 gap-2" id="login-role-selector">
+                    <button type="button" onclick="selectLoginRole('Operator')" class="role-btn p-3 rounded-xl border-2 border-blue-600 bg-blue-50/50 dark:bg-blue-950/20 text-blue-700 dark:text-blue-400 font-medium text-left flex items-center gap-2">
+                        <i class="ti ti-users text-lg"></i> Operator
+                    </button>
+                    <button type="button" onclick="selectLoginRole('Supervisor')" class="role-btn p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-medium text-left flex items-center gap-2 hover:border-slate-300">
+                        <i class="ti ti-shield text-lg"></i> Supervisor
+                    </button>
+                    <button type="button" onclick="selectLoginRole('Manajer')" class="role-btn p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-medium text-left flex items-center gap-2 hover:border-slate-300">
+                        <i class="ti ti-presentation text-lg"></i> Manajer
+                    </button>
+                    <button type="button" onclick="selectLoginRole('IT Admin')" class="role-btn p-3 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400 font-medium text-left flex items-center gap-2 hover:border-slate-300">
+                        <i class="ti ti-shield-lock text-lg"></i> IT Admin
+                    </button>
+                </div>
+            </div>
+
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">User ID / Email</label>
+                    <input type="text" id="login-username" class="w-full px-4 py-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-white outline-none focus:border-blue-500" value="operator.mes@ptxyz.co.id">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Sandi Akses</label>
+                    <input type="password" id="login-password" class="w-full px-4 py-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-white outline-none focus:border-blue-500" value="••••••••">
+                </div>
+                
+                <button onclick="handleLogin()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-3 px-4 rounded-xl shadow-lg shadow-blue-500/20 transition-all flex items-center justify-center gap-2 mt-2">
+                    <i class="ti ti-login"></i> Masuk Command Center
+                </button>
+            </div>
+            
+            <div class="text-center mt-6 text-xs text-slate-400 dark:text-slate-500">
+                PT XYZ Manufacturing &copy; 2026 · Hak Cipta Dilindungi
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN APPLICATION PANEL -->
+    <div id="app-workspace" class="hidden min-h-screen flex">
+        
+        <!-- SIDEBAR -->
+        <aside id="sidebar-panel" class="w-64 bg-slate-900 dark:bg-slate-950 text-slate-300 flex flex-col border-r border-slate-800 shrink-0 transition-all duration-300">
+            <!-- Sidebar Header -->
+            <div class="h-16 px-6 flex items-center justify-between border-b border-slate-800">
+                <div class="flex items-center gap-3">
+                    <div class="p-1.5 bg-blue-600 text-white rounded-lg">
+                        <i class="ti ti-building-factory-2 text-lg"></i>
+                    </div>
+                    <span class="font-bold text-white tracking-wide text-base">XYZ - MES</span>
+                </div>
+                <button onclick="toggleSidebar()" class="text-slate-400 hover:text-white md:hidden">
+                    <i class="ti ti-layout-sidebar-left-collapse text-xl"></i>
+                </button>
+            </div>
+
+            <!-- Profile Widget -->
+            <div class="p-4 border-b border-slate-800">
+                <div class="flex items-center gap-3 bg-slate-800/40 p-3 rounded-xl">
+                    <div class="w-10 h-10 bg-blue-500 text-white rounded-full flex items-center justify-center font-bold text-base shadow" id="profile-initials">
+                        OP
+                    </div>
+                    <div class="overflow-hidden">
+                        <h4 class="font-semibold text-white truncate text-sm" id="profile-name">Operator MES</h4>
+                        <span class="inline-block bg-blue-900/40 text-blue-300 text-[10px] font-bold px-2 py-0.5 rounded-md mt-1" id="profile-role">
+                            Operator
+                        </span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Navigation Links -->
+            <nav class="flex-1 p-4 space-y-1.5 overflow-y-auto">
+                <div class="text-[10px] font-bold tracking-widest text-slate-500 uppercase px-3 mb-2">Dashboard Utama</div>
+                
+                <button onclick="changeModule('dashboard')" class="nav-item w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-left transition-all hover:bg-slate-800 hover:text-white" id="nav-dashboard">
+                    <i class="ti ti-layout-dashboard text-lg"></i>
+                    <span class="font-medium text-sm">Dashboard Utama</span>
+                </button>
+                <button onclick="changeModule('oee')" class="nav-item w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-left transition-all hover:bg-slate-800 hover:text-white" id="nav-oee">
+                    <i class="ti ti-chart-dots-3 text-lg"></i>
+                    <span class="font-medium text-sm">OEE Analitik</span>
+                </button>
+                <button onclick="changeModule('produksi')" class="nav-item w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-left transition-all hover:bg-slate-800 hover:text-white" id="nav-produksi">
+                    <i class="ti ti-package text-lg"></i>
+                    <span class="font-medium text-sm">Input Hasil Produksi</span>
+                </button>
+
+                <div class="text-[10px] font-bold tracking-widest text-slate-500 uppercase px-3 pt-4 mb-2">Monitoring & Alur</div>
+                <button onclick="changeModule('mesin')" class="nav-item w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-left transition-all hover:bg-slate-800 hover:text-white" id="nav-mesin">
+                    <i class="ti ti-settings-2 text-lg"></i>
+                    <span class="font-medium text-sm">Status Mesin</span>
+                </button>
+                <button onclick="changeModule('quality')" class="nav-item w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-left transition-all hover:bg-slate-800 hover:text-white" id="nav-quality">
+                    <i class="ti ti-clipboard-check text-lg"></i>
+                    <span class="font-medium text-sm">Quality Control (QC)</span>
+                </button>
+                <button onclick="changeModule('prodorder')" class="nav-item w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-left transition-all hover:bg-slate-800 hover:text-white" id="nav-prodorder">
+                    <i class="ti ti-list-check text-lg"></i>
+                    <span class="font-medium text-sm">Production Orders</span>
+                </button>
+
+                <div class="text-[10px] font-bold tracking-widest text-slate-500 uppercase px-3 pt-4 mb-2">Sistem Administrasi</div>
+                <button onclick="changeModule('laporan')" class="nav-item w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-left transition-all hover:bg-slate-800 hover:text-white" id="nav-laporan">
+                    <i class="ti ti-chart-bar text-lg"></i>
+                    <span class="font-medium text-sm">Laporan Eksportir</span>
+                </button>
+                <button onclick="changeModule('rbac')" class="nav-item w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-left transition-all hover:bg-slate-800 hover:text-white" id="nav-rbac">
+                    <i class="ti ti-shield-lock text-lg"></i>
+                    <span class="font-medium text-sm">RBAC Settings</span>
+                </button>
+            </nav>
+
+            <!-- Sidebar Footer -->
+            <div class="p-4 border-t border-slate-800 text-xs">
+                <button onclick="handleLogout()" class="w-full flex items-center justify-center gap-2 bg-red-600/10 text-red-400 hover:bg-red-600 hover:text-white py-2.5 px-3 rounded-xl transition-all font-semibold">
+                    <i class="ti ti-logout"></i> Logout dari Sistem
+                </button>
+            </div>
+        </aside>
+
+        <!-- MAIN WORKSPACE CONTENT CONTAINER -->
+        <div class="flex-1 flex flex-col min-w-0">
+            
+            <!-- HEADER / TOP NAVIGATION BAR -->
+            <header class="h-16 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between px-6 z-40 transition-all">
+                <div class="flex items-center gap-4">
+                    <button onclick="toggleSidebar()" class="text-slate-600 dark:text-slate-300 hover:text-slate-950 p-1.5 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg">
+                        <i class="ti ti-menu-2 text-xl"></i>
+                    </button>
+                    <div>
+                        <h2 class="text-base font-bold text-slate-800 dark:text-white flex items-center gap-2" id="current-module-title">
+                            Dashboard Utama
+                        </h2>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-4">
+                    <!-- Live Telemetry Stream Indicator -->
+                    <div class="hidden sm:flex items-center gap-2 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-400 px-3 py-1.5 rounded-full text-xs font-semibold">
+                        <span class="w-2 h-2 bg-emerald-600 rounded-full live-pulse"></span>
+                        LIVE STREAMING TELEMETRI
+                    </div>
+                    
+                    <!-- Shift indicator -->
+                    <div class="bg-blue-50 dark:bg-blue-950/30 text-blue-700 dark:text-blue-400 px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5">
+                        <i class="ti ti-clock"></i> SHIFT A (06:00 - 14:00)
+                    </div>
+
+                    <!-- Theme Toggle -->
+                    <button onclick="toggleTheme()" class="text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white p-2 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg">
+                        <i id="theme-icon" class="ti ti-moon text-xl"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- ACTIVE WORKSPACE ROUTING PANEL -->
+            <main class="flex-1 overflow-y-auto p-6" id="module-container">
+                
+                <!-- MODULE 1: DASHBOARD UTAMA -->
+                <section id="module-dashboard" class="space-y-6 hidden">
+                    <!-- Notification alarm banner -->
+                    <div id="alarm-banner" class="hidden bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900 rounded-xl p-4 flex items-start gap-3">
+                        <div class="p-2 bg-rose-600 text-white rounded-lg animate-bounce">
+                            <i class="ti ti-alert-triangle text-lg"></i>
+                        </div>
+                        <div class="flex-1">
+                            <h4 class="font-bold text-rose-800 dark:text-rose-400">Peringatan Kritis - Interlock Lini Produksi!</h4>
+                            <p class="text-rose-700 dark:text-rose-400 text-xs mt-0.5">Mesin MCH-004 (*Assembly Line B*) mendeteksi downtime tidak terencana akibat kerusakan hidrolik. Sistem interlock aktif.</p>
+                        </div>
+                        <button onclick="dismissAlarm()" class="text-rose-600 dark:text-rose-400 hover:text-rose-900 font-bold text-xs bg-rose-100 dark:bg-rose-950/40 px-3 py-1.5 rounded-lg">
+                            Tangani Alarm
+                        </button>
+                    </div>
+
+                    <!-- Real-time KPI Card Deck -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div class="custom-card p-5 relative overflow-hidden">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">OEE Global Shift Ini</span>
+                                    <h3 class="text-2xl font-bold mt-1" id="kpi-oee-value">84.7%</h3>
+                                </div>
+                                <div class="p-2 bg-blue-100 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400 rounded-lg">
+                                    <i class="ti ti-chart-arcs text-lg"></i>
+                                </div>
+                            </div>
+                            <div class="mt-4 flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-bold">
+                                <i class="ti ti-trending-up"></i> +2.3% vs target minimal (82.0%)
+                            </div>
+                        </div>
+
+                        <div class="custom-card p-5 relative overflow-hidden">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Laju Yield Produksi</span>
+                                    <h3 class="text-2xl font-bold mt-1" id="kpi-yield-value">2,840 unit</h3>
+                                </div>
+                                <div class="p-2 bg-emerald-100 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 rounded-lg">
+                                    <i class="ti ti-cpu text-lg"></i>
+                                </div>
+                            </div>
+                            <div class="mt-4 flex items-center gap-1.5 text-xs text-emerald-600 dark:text-emerald-400 font-bold">
+                                <i class="ti ti-circle-check"></i> Efisiensi Lini 97.4%
+                            </div>
+                        </div>
+
+                        <div class="custom-card p-5 relative overflow-hidden">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Quality Rate (Defect Mode)</span>
+                                    <h3 class="text-2xl font-bold mt-1" id="kpi-quality-value">98.2%</h3>
+                                </div>
+                                <div class="p-2 bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 rounded-lg">
+                                    <i class="ti ti-shield-check text-lg"></i>
+                                </div>
+                            </div>
+                            <div class="mt-4 flex items-center gap-1.5 text-xs text-rose-600 dark:text-rose-400 font-bold">
+                                <i class="ti ti-alert-triangle"></i> 51 unit defect terdeteksi AI
+                            </div>
+                        </div>
+
+                        <div class="custom-card p-5 relative overflow-hidden">
+                            <div class="flex justify-between items-start">
+                                <div>
+                                    <span class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Total Lini Produksi Aktif</span>
+                                    <h3 class="text-2xl font-bold mt-1">3 / 3 Lini</h3>
+                                </div>
+                                <div class="p-2 bg-indigo-100 dark:bg-indigo-900/30 text-indigo-600 dark:text-indigo-400 rounded-lg">
+                                    <i class="ti ti-hierarchy-2 text-lg"></i>
+                                </div>
+                            </div>
+                            <div class="mt-4 flex items-center gap-1.5 text-xs text-slate-500 font-medium">
+                                15 Mesin Terkoneksi IIoT
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- MAIN DATA CHART & MACHINE MATRIX -->
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <!-- Chart container -->
+                        <div class="custom-card p-6 lg:col-span-2">
+                            <div class="flex items-center justify-between mb-4">
+                                <div>
+                                    <h3 class="font-bold text-base text-slate-800 dark:text-white">Hasil Produksi Per Jam</h3>
+                                    <p class="text-xs text-slate-500">Bandingkan total output nyata terhadap kapasitas target desain</p>
+                                </div>
+                                <span class="text-xs font-semibold bg-slate-100 dark:bg-slate-800 px-3 py-1 rounded-full text-slate-600 dark:text-slate-300">Update berkala (3 detik)</span>
+                            </div>
+                            <div class="relative h-72">
+                                <canvas id="chart-yield-hourly"></canvas>
+                            </div>
+                        </div>
+
+                        <!-- Real-time active status summary -->
+                        <div class="custom-card p-6 flex flex-col">
+                            <h3 class="font-bold text-base text-slate-800 dark:text-white mb-4">Ringkasan Status Mesin (IIoT)</h3>
+                            <div class="space-y-4 flex-1 flex flex-col justify-center">
+                                <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl">
+                                    <div class="flex items-center gap-3">
+                                        <span class="w-3.5 h-3.5 bg-emerald-500 rounded-full"></span>
+                                        <span class="font-semibold text-slate-700 dark:text-slate-300">Running / Aktif</span>
+                                    </div>
+                                    <span class="font-bold text-base text-emerald-600" id="cnt-mch-running">12 Mesin</span>
+                                </div>
+                                <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl">
+                                    <div class="flex items-center gap-3">
+                                        <span class="w-3.5 h-3.5 bg-amber-500 rounded-full"></span>
+                                        <span class="font-semibold text-slate-700 dark:text-slate-300">Idle / Menunggu Material</span>
+                                    </div>
+                                    <span class="font-bold text-base text-amber-600" id="cnt-mch-idle">2 Mesin</span>
+                                </div>
+                                <div class="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800/40 rounded-xl">
+                                    <div class="flex items-center gap-3">
+                                        <span class="w-3.5 h-3.5 bg-red-500 rounded-full"></span>
+                                        <span class="font-semibold text-slate-700 dark:text-slate-300">Breakdown / Gangguan</span>
+                                    </div>
+                                    <span class="font-bold text-base text-red-600" id="cnt-mch-breakdown">1 Mesin</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Production Target Per Line -->
+                    <div class="custom-card p-6">
+                        <h3 class="font-bold text-base text-slate-800 dark:text-white mb-4">Target vs Aktual Berjalan</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-6" id="dashboard-production-lines">
+                            <!-- JS Injectable Lines -->
+                        </div>
+                    </div>
+
+                    <!-- Live feed of manufacturing events -->
+                    <div class="custom-card p-6">
+                        <h3 class="font-bold text-base text-slate-800 dark:text-white mb-4">Aktivitas & Log Lini Terbaru</h3>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-400 font-semibold text-xs uppercase">
+                                        <th class="py-3 px-4">Timestamp</th>
+                                        <th class="py-3 px-4">Lini Produksi</th>
+                                        <th class="py-3 px-4">Mesin ID</th>
+                                        <th class="py-3 px-4">Status Log</th>
+                                        <th class="py-3 px-4">Output Unit</th>
+                                        <th class="py-3 px-4">Tindakan Sistem</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="live-log-tbody" class="text-slate-700 dark:text-slate-300 text-xs">
+                                    <!-- Dynamic Inject -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- MODULE 2: OEE ANALITIK -->
+                <section id="module-oee" class="space-y-6 hidden">
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <div class="custom-card p-6 lg:col-span-2">
+                            <h3 class="font-bold text-base text-slate-800 dark:text-white mb-2">Tren Performa OEE Mingguan</h3>
+                            <p class="text-xs text-slate-500 mb-4">Evaluasi parameter performa utama mesin secara berkala</p>
+                            <div class="relative h-72">
+                                <canvas id="chart-oee-metrics"></canvas>
+                            </div>
+                        </div>
+
+                        <!-- OEE parameter breakdowns -->
+                        <div class="custom-card p-6 flex flex-col justify-between">
+                            <div>
+                                <h3 class="font-bold text-base text-slate-800 dark:text-white mb-1">Dekomposisi Parameter</h3>
+                                <p class="text-xs text-slate-500 mb-6">Pemicu utama penurunan performa saat ini</p>
+                                
+                                <div class="space-y-4">
+                                    <div>
+                                        <div class="flex justify-between text-xs font-semibold mb-1">
+                                            <span>Availability (Waktu Operasi)</span>
+                                            <span class="text-blue-600">92.1%</span>
+                                        </div>
+                                        <div class="w-full bg-slate-100 dark:bg-slate-800 h-2.5 rounded-full overflow-hidden">
+                                            <div class="bg-blue-600 h-full rounded-full" style="width: 92.1%"></div>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div class="flex justify-between text-xs font-semibold mb-1">
+                                            <span>Performance (Laju Kecepatan)</span>
+                                            <span class="text-emerald-600">95.7%</span>
+                                        </div>
+                                        <div class="w-full bg-slate-100 dark:bg-slate-800 h-2.5 rounded-full overflow-hidden">
+                                            <div class="bg-emerald-600 h-full rounded-full" style="width: 95.7%"></div>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div class="flex justify-between text-xs font-semibold mb-1">
+                                            <span>Quality (Produk Lolos QC)</span>
+                                            <span class="text-amber-600">98.2%</span>
+                                        </div>
+                                        <div class="w-full bg-slate-100 dark:bg-slate-800 h-2.5 rounded-full overflow-hidden">
+                                            <div class="bg-amber-600 h-full rounded-full" style="width: 98.2%"></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div class="bg-blue-50 dark:bg-blue-950/20 p-4 border border-blue-100 dark:border-blue-900 rounded-xl mt-6">
+                                <h5 class="font-bold text-blue-800 dark:text-blue-400 text-xs">Rekomendasi Optimalisasi:</h5>
+                                <p class="text-blue-700 dark:text-blue-400 text-xs mt-1">Lakukan penyetelan dan pembersihan sensor laser pada MCH-005 untuk memangkas *Performance micro-stoppages* sebesar 1.5%.</p>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- MODULE 3: INPUT HASIL PRODUKSI -->
+                <section id="module-produksi" class="space-y-6 hidden">
+                    <div class="max-w-2xl mx-auto custom-card p-8">
+                        <div class="border-b border-slate-200 dark:border-slate-800 pb-4 mb-6">
+                            <h3 class="font-bold text-lg text-slate-800 dark:text-white">Formulir Log Hasil Kerja (Siklus Kerja / Lini)</h3>
+                            <p class="text-xs text-slate-500 mt-1">Gunakan form ini untuk mendata jumlah produk aktual, defect, dan waktu stop mesin secara presisi.</p>
+                        </div>
+
+                        <form id="production-log-form" onsubmit="submitProductionLog(event)" class="space-y-6">
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">Pilih Mesin Produksi</label>
+                                    <select id="form-machine-id" class="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-white outline-none focus:border-blue-500">
+                                        <!-- Inject options dynamically from current machines dataset -->
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">Order Produksi (PO)</label>
+                                    <select id="form-po-id" class="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-white outline-none focus:border-blue-500">
+                                        <!-- Inject orders dynamically -->
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">Total Output Aktual (Unit)</label>
+                                    <input type="number" id="form-actual-qty" required min="1" class="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-white outline-none focus:border-blue-500" placeholder="Contoh: 150">
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-400 uppercase tracking-wider mb-2">Total Defect / Scrap (Unit)</label>
+                                    <input type="number" id="form-defect-qty" required min="0" class="w-full px-4 py-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-white outline-none focus:border-blue-500" placeholder="Contoh: 3">
+                                </div>
+                            </div>
+
+                            <div class="bg-slate-50 dark:bg-slate-800/40 p-5 rounded-xl border border-slate-200 dark:border-slate-800">
+                                <h4 class="font-bold text-xs text-slate-700 dark:text-slate-300 uppercase tracking-wide mb-3">Registrasi Kegagalan Lini / Downtime</h4>
+                                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div>
+                                        <label class="block text-xs text-slate-500 mb-1.5">Durasi Henti (Menit)</label>
+                                        <input type="number" id="form-downtime-mins" min="0" class="w-full px-4 py-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-white outline-none focus:border-blue-500" value="0">
+                                    </div>
+                                    <div>
+                                        <label class="block text-xs text-slate-500 mb-1.5">Kategori Downtime</label>
+                                        <select id="form-downtime-reason" class="w-full px-4 py-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-white outline-none focus:border-blue-500">
+                                            <option value="">Tidak ada downtime</option>
+                                            <option value="Mechanical Breakdown">Kerusakan Mekanis (Breakdown)</option>
+                                            <option value="Electrical Issue">Masalah Elektrikal</option>
+                                            <option value="Setup / Changeover">Setup Alat / Changeover Produk</option>
+                                            <option value="Material Stockout">Ketiadaan Stok / Material Pelapis</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <button type="submit" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-3 px-4 rounded-xl shadow-lg shadow-emerald-500/20 transition-all flex items-center justify-center gap-2">
+                                <i class="ti ti-device-floppy"></i> Kirim & Validasi Data Log Produksi
+                            </button>
+                        </form>
+                    </div>
+                </section>
+
+                <!-- MODULE 4: STATUS MESIN -->
+                <section id="module-mesin" class="space-y-6 hidden">
+                    <div class="flex flex-wrap items-center justify-between gap-4">
+                        <div class="flex items-center gap-2">
+                            <button onclick="filterMachinesByStatus('all')" class="px-4 py-2 bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-xl font-semibold text-xs transition-all hover:bg-slate-300">Semua</button>
+                            <button onclick="filterMachinesByStatus('running')" class="px-4 py-2 bg-emerald-500/10 text-emerald-600 rounded-xl font-semibold text-xs transition-all hover:bg-emerald-500/20">Running</button>
+                            <button onclick="filterMachinesByStatus('idle')" class="px-4 py-2 bg-amber-500/10 text-amber-600 rounded-xl font-semibold text-xs transition-all hover:bg-amber-500/20">Idle</button>
+                            <button onclick="filterMachinesByStatus('breakdown')" class="px-4 py-2 bg-red-500/10 text-red-600 rounded-xl font-semibold text-xs transition-all hover:bg-red-500/20">Breakdown</button>
+                        </div>
+                        <button onclick="triggerInterlockDemo()" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-xl text-xs font-semibold shadow-lg shadow-red-500/20 flex items-center gap-1.5 transition-all">
+                            <i class="ti ti-hand-stop"></i> Simulasi Interlock (Force Alarm)
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6" id="machine-matrix-container">
+                        <!-- Dynamic Injection -->
+                    </div>
+                </section>
+
+                <!-- MODULE 5: QUALITY CONTROL -->
+                <section id="module-quality" class="space-y-6 hidden">
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        <!-- Left defect mode analysis -->
+                        <div class="custom-card p-6">
+                            <h3 class="font-bold text-base text-slate-800 dark:text-white mb-2">Defect Mode Pareto Analysis</h3>
+                            <p class="text-xs text-slate-500 mb-6">Pemicu penolakan (scrap/reject) produk shift berjalan</p>
+                            
+                            <div class="space-y-4" id="quality-defect-modes">
+                                <!-- Dynamic progress injects -->
+                            </div>
+                        </div>
+
+                        <!-- Right table container -->
+                        <div class="custom-card p-6 lg:col-span-2">
+                            <div class="flex items-center justify-between mb-4">
+                                <div>
+                                    <h3 class="font-bold text-base text-slate-800 dark:text-white">Daftar Inspeksi Mutu AI</h3>
+                                    <p class="text-xs text-slate-500">Log peninjauan komponen bodi secara langsung oleh kamera visi pintar</p>
+                                </div>
+                                <span class="bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 font-bold px-3 py-1 rounded-full text-xs">
+                                    98.2% Lolos Uji
+                                </span>
+                            </div>
+                            
+                            <div class="overflow-x-auto">
+                                <table class="w-full text-left border-collapse">
+                                    <thead>
+                                        <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-400 font-semibold text-xs uppercase">
+                                            <th class="py-3 px-4">Komponen ID</th>
+                                            <th class="py-3 px-4">Produk</th>
+                                            <th class="py-3 px-4">Status Inspeksi</th>
+                                            <th class="py-3 px-4">Defect Mode</th>
+                                            <th class="py-3 px-4">Akurasi AI</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="quality-inspection-list" class="text-slate-700 dark:text-slate-300 text-xs">
+                                        <!-- Dynamic inject -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- MODULE 6: PRODUCTION ORDERS -->
+                <section id="module-prodorder" class="space-y-6 hidden">
+                    <div class="custom-card p-6">
+                        <div class="flex items-center justify-between mb-6">
+                            <div>
+                                <h3 class="font-bold text-lg text-slate-800 dark:text-white">Log & Antrean Order Produksi (ERP Sync)</h3>
+                                <p class="text-xs text-slate-500">Order pembuatan komponen manufaktur yang disinkronkan langsung dari ERP sistem pusat</p>
+                            </div>
+                        </div>
+
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-400 font-semibold text-xs uppercase">
+                                        <th class="py-3 px-4">PO ID</th>
+                                        <th class="py-3 px-4">Komponen</th>
+                                        <th class="py-3 px-4">Target Unit</th>
+                                        <th class="py-3 px-4">Aktual Selesai</th>
+                                        <th class="py-3 px-4">Laju Progress</th>
+                                        <th class="py-3 px-4">Tenggat Selesai</th>
+                                        <th class="py-3 px-4">Status Order</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="prodorder-tbody" class="text-slate-700 dark:text-slate-300 text-xs">
+                                    <!-- Dynamic Inject -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- MODULE 7: LAPORAN EXPORT -->
+                <section id="module-laporan" class="space-y-6 hidden">
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        <div class="custom-card p-6 md:col-span-2">
+                            <h3 class="font-bold text-base text-slate-800 dark:text-white mb-4">Laporan Operasional Ringkas</h3>
+                            <div class="space-y-4 text-xs text-slate-600 dark:text-slate-400">
+                                <div class="p-4 bg-slate-50 dark:bg-slate-800/40 rounded-xl flex items-center justify-between border border-slate-100 dark:border-slate-800">
+                                    <div>
+                                        <h5 class="font-bold text-slate-800 dark:text-white">Laporan OEE Mingguan (Excel / CSV)</h5>
+                                        <p class="text-[11px] mt-0.5 text-slate-500">Rangkuman parameter Availability, Performance, dan Quality shift A.</p>
+                                    </div>
+                                    <button onclick="downloadReport('CSV')" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg flex items-center gap-1.5 transition-all">
+                                        <i class="ti ti-download"></i> Unduh CSV
+                                    </button>
+                                </div>
+                                <div class="p-4 bg-slate-50 dark:bg-slate-800/40 rounded-xl flex items-center justify-between border border-slate-100 dark:border-slate-800">
+                                    <div>
+                                        <h5 class="font-bold text-slate-800 dark:text-white">Sertifikat Mutu Komponen Utama (PDF)</h5>
+                                        <p class="text-[11px] mt-0.5 text-slate-500">Bukti uji sensor visi AI untuk kelaikan standar perakitan.</p>
+                                    </div>
+                                    <button onclick="downloadReport('PDF')" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg flex items-center gap-1.5 transition-all">
+                                        <i class="ti ti-file-text"></i> Cetak PDF
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="custom-card p-6">
+                            <h3 class="font-bold text-base text-slate-800 dark:text-white mb-2">Statistik Rantai Pasok</h3>
+                            <p class="text-xs text-slate-500 mb-6">Volume ketersediaan material lembaran pelapis baja</p>
+                            <div class="relative h-44 flex items-center justify-center">
+                                <canvas id="chart-inventory-level"></canvas>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- MODULE 8: RBAC SETTINGS -->
+                <section id="module-rbac" class="space-y-6 hidden">
+                    <div class="custom-card p-6">
+                        <div class="border-b border-slate-200 dark:border-slate-800 pb-4 mb-6">
+                            <h3 class="font-bold text-lg text-slate-800 dark:text-white">Matriks Kontrol Hak Akses (RBAC)</h3>
+                            <p class="text-xs text-slate-500 mt-1">Konfigurasi hak akses modul fungsional MES secara dinamis untuk masing-masing peran di pabrik.</p>
+                        </div>
+
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse">
+                                <thead>
+                                    <tr class="border-b border-slate-200 dark:border-slate-800 text-slate-400 font-semibold text-xs uppercase">
+                                        <th class="py-3 px-4">Nama Modul MES</th>
+                                        <th class="py-3 px-4 text-center">Operator</th>
+                                        <th class="py-3 px-4 text-center">Supervisor</th>
+                                        <th class="py-3 px-4 text-center">Manajer</th>
+                                        <th class="py-3 px-4 text-center">IT Admin</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="rbac-matrix-tbody" class="text-slate-700 dark:text-slate-300 text-xs">
+                                    <!-- Dynamic Inject -->
+                                </tbody>
+                            </table>
+                        </div>
+
+                        <!-- Action bar -->
+                        <div class="flex items-center justify-between gap-4 border-t border-slate-200 dark:border-slate-800 pt-6 mt-6">
+                            <p class="text-xs text-slate-500">IT Admin berwenang penuh mengubah dan menetapkan izin di atas secara *real-time* tanpa mematikan server.</p>
+                            <div class="flex items-center gap-3">
+                                <button onclick="resetRBACDefault()" class="px-4 py-2 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 font-semibold rounded-xl text-xs hover:bg-slate-50 transition-all">
+                                    Atur Ulang ke Default
+                                </button>
+                                <button onclick="applyAndSaveRBAC()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-xl text-xs shadow-lg shadow-emerald-500/20 transition-all">
+                                    Simpan & Terapkan Perubahan
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+            </main>
+        </div>
+    </div>
+
+    <!-- JAVASCRIPT: SYSTEM DATA & CORE LOGIC -->
+    <script>
+        /* ═════════════════════════════════════════════════════════════
+           1. DATABASE MOCKUP / DATA UTAMA SISTEM
+           ═════════════════════════════════════════════════════════════ */
+        const INITIAL_MACHINES_DATA = [
+            { id: 'MCH-001', line: 'Lini A - Presisi Bodi', type: 'Stamping Press', status: 'running', oee: 89.4, output: 210, operator: 'Budi S.', lastUpdate: 'Baru saja' },
+            { id: 'MCH-002', line: 'Lini A - Presisi Bodi', type: 'Laser Cutter', status: 'running', oee: 87.2, output: 195, operator: 'Siti R.', lastUpdate: 'Baru saja' },
+            { id: 'MCH-003', line: 'Lini A - Presisi Bodi', type: 'Spot Welder', status: 'idle', oee: 72.1, output: 120, operator: 'Agus P.', lastUpdate: '10 menit lalu' },
+            { id: 'MCH-004', line: 'Lini B - Perakitan Chassis', type: 'Hydraulic Press', status: 'running', oee: 81.5, output: 140, operator: 'Dewi K.', lastUpdate: 'Baru saja' },
+            { id: 'MCH-005', line: 'Lini B - Perakitan Chassis', type: 'Arc Welder Robot', status: 'running', oee: 85.9, output: 132, operator: 'Hendra L.', lastUpdate: '1 menit lalu' },
+            { id: 'MCH-006', line: 'Lini B - Perakitan Chassis', type: 'Dimension Tester', status: 'running', oee: 88.0, output: 128, operator: 'Rina M.', lastUpdate: 'Baru saja' },
+            { id: 'MCH-007', line: 'Lini C - Pengujian Mesin', type: 'Dyno Bench', status: 'running', oee: 92.4, output: 167, operator: 'Toni W.', lastUpdate: '2 menit lalu' },
+            { id: 'MCH-008', line: 'Lini C - Pengujian Mesin', type: 'Leak Tester', status: 'running', oee: 91.1, output: 154, operator: 'Lina J.', lastUpdate: 'Baru saja' },
+            { id: 'MCH-009', line: 'Lini C - Pengujian Mesin', type: 'Acoustic Tester', status: 'idle', oee: 68.3, output: 95, operator: 'Fajar S.', lastUpdate: '15 menit lalu' },
+            { id: 'MCH-010', line: 'Lini A - Presisi Bodi', type: 'Pneumatic Drill', status: 'running', oee: 86.5, output: 180, operator: 'Yuni A.', lastUpdate: 'Baru saja' },
+            { id: 'MCH-011', line: 'Lini B - Perakitan Chassis', type: 'Curing Oven', status: 'running', oee: 83.4, output: 110, operator: 'Dodi P.', lastUpdate: '1 menit lalu' },
+            { id: 'MCH-012', line: 'Lini C - Pengujian Mesin', type: 'Coolant Fill Station', status: 'running', oee: 89.0, output: 145, operator: 'Sri W.', lastUpdate: 'Baru saja' },
+            { id: 'MCH-013', line: 'Lini A - Presisi Bodi', type: 'Laser Welder', status: 'running', oee: 93.1, output: 224, operator: 'Benny K.', lastUpdate: 'Baru saja' },
+            { id: 'MCH-014', line: 'Lini B - Perakitan Chassis', type: 'Tire Mount Station', status: 'running', oee: 84.7, output: 121, operator: 'Ani S.', lastUpdate: '1 menit lalu' },
+            { id: 'MCH-015', line: 'Lini C - Pengujian Mesin', type: 'Emissions Analyzer', status: 'running', oee: 90.2, output: 150, operator: 'Cahyo R.', lastUpdate: 'Baru saja' }
+        ];
+
+        const PRODUCTION_ORDERS = [
+            { id: 'PO-2026-001', product: 'Pintu Baja Samping Depan', target: 500, actual: 405, deadline: '06-Jun-2026', line: 'Lini A', status: 'running' },
+            { id: 'PO-2026-002', product: 'Rangka Atap Alumunium', target: 300, actual: 300, deadline: '06-Jun-2026', line: 'Lini A', status: 'completed' },
+            { id: 'PO-2026-003', product: 'Chassis Utama SUV X7', target: 200, actual: 120, deadline: '07-Jun-2026', line: 'Lini B', status: 'running' },
+            { id: 'PO-2026-004', product: 'Mesin Gamma II 1.5 MPI', target: 150, actual: 150, deadline: '05-Jun-2026', line: 'Lini C', status: 'completed' },
+            { id: 'PO-2026-005', product: 'Poros Roda Depan Kanan', target: 400, actual: 0, deadline: '08-Jun-2026', line: 'Lini B', status: 'planned' }
+        ];
+
+        const LOG_EVENTS = [
+            { time: '08:42:15', line: 'Lini B', mch: 'MCH-005', status: 'OK', qty: 1, action: 'Komponen chassis diteruskan ke stasiun assembly.' },
+            { time: '08:41:50', line: 'Lini A', mch: 'MCH-001', status: 'OK', qty: 1, action: 'Bentuk panel pintu samping dicetak sukses.' },
+            { time: '08:40:11', line: 'Lini C', mch: 'MCH-007', status: 'OK', qty: 1, action: 'Siklus dyno test mesin selesai tanpa kebocoran.' },
+            { time: '08:38:05', line: 'Lini A', mch: 'MCH-003', status: 'IDLE', qty: 0, action: 'Spot Welder menghentikan siklus sementara.' }
+        ];
+
+        const DEFECT_PARETO = [
+            { mode: 'Goresan Permukaan Bodi', qty: 18, color: 'bg-red-600' },
+            { mode: 'Dimensi Melengkung (Out of Spec)', qty: 12, color: 'bg-amber-600' },
+            { mode: 'Retak Sambungan Las', qty: 9, color: 'bg-orange-600' },
+            { mode: 'Ketebalan Cat Tidak Rata', qty: 7, color: 'bg-blue-600' },
+            { mode: 'Porositas Pengecoran', qty: 5, color: 'bg-slate-600' }
+        ];
+
+        const QUALITY_INSPECTIONS = [
+            { id: 'C-00984', name: 'Kap Depan Sedan', status: 'Pass', defect: 'Tidak Ada', acc: '99.8%' },
+            { id: 'C-00985', name: 'Atap SUV', status: 'Pass', defect: 'Tidak Ada', acc: '99.7%' },
+            { id: 'C-00986', name: 'Pintu Depan Kanan', status: 'Reject', defect: 'Goresan Permukaan', acc: '98.5%' },
+            { id: 'C-00987', name: 'Bagasi Belakang Hatchback', status: 'Pass', defect: 'Tidak Ada', acc: '99.9%' }
+        ];
+
+        /* ═════════════════════════════════════════════════════════════
+           2. CONFIGURABLE RBAC PERMISSIONS SYSTEM
+           ═════════════════════════════════════════════════════════════ */
+        const RBAC_DEFAULT_MATRIX = {
+            'Operator':   { dashboard: true,  oee: false, produksi: true,  mesin: true,  quality: true,  prodorder: true,  laporan: false, rbac: false },
+            'Supervisor': { dashboard: true,  oee: true,  produksi: true,  mesin: true,  quality: true,  prodorder: true,  laporan: true,  rbac: false },
+            'Manajer':    { dashboard: true,  oee: true,  produksi: false, mesin: true,  quality: true,  prodorder: true,  laporan: true,  rbac: false },
+            'IT Admin':   { dashboard: true,  oee: true,  produksi: true,  mesin: true,  quality: true,  prodorder: true,  laporan: true,  rbac: true  }
+        };
+
+        const MODULE_META = [
+            { id: 'dashboard', name: 'Dashboard Utama' },
+            { id: 'oee', name: 'OEE Analitik' },
+            { id: 'produksi', name: 'Input Hasil Produksi' },
+            { id: 'mesin', name: 'Status Mesin' },
+            { id: 'quality', name: 'Quality Control (QC)' },
+            { id: 'prodorder', name: 'Production Orders' },
+            { id: 'laporan', name: 'Laporan Eksportir' },
+            { id: 'rbac', name: 'RBAC Settings' }
+        ];
+
+        // Deep-clone default matrix to initialize runtime memory matrix
+        let activeRBACMatrix = JSON.parse(JSON.stringify(RBAC_DEFAULT_MATRIX));
+
+        /* ═════════════════════════════════════════════════════════════
+           3. APPLICATION RUNTIME STATES
+           ═════════════════════════════════════════════════════════════ */
+        let currentUserRole = 'Operator';
+        let currentUserName = 'Budi Santoso';
+        let currentUserEmail = 'operator.mes@ptxyz.co.id';
+        let currentModule = 'dashboard';
+        let machineFilterStatus = 'all';
+
+        // Local state cache of arrays to enable dynamic modification in active page session
+        let runtimeMachines = [...INITIAL_MACHINES_DATA];
+        let runtimeOrders = [...PRODUCTION_ORDERS];
+        let runtimeLogs = [...LOG_EVENTS];
+        let runtimeDefectPareto = [...DEFECT_PARETO];
+        let runtimeInspections = [...QUALITY_INSPECTIONS];
+
+        // Chart References (used to destroy/re-render cleanly)
+        let chartHourlyYieldRef = null;
+        let chartOeeMetricsRef = null;
+        let chartInventoryRef = null;
+
+        /* ═════════════════════════════════════════════════════════════
+           4. SYSTEM INITS & TRIGGER CYCLES
+           ═════════════════════════════════════════════════════════════ */
+        window.onload = function() {
+            // Apply default theme on startup
+            toggleTheme(true);
+            
+            // Start clock timer
+            startLiveClock();
+            
+            // Bind input selector defaults
+            populateFormSelectors();
+
+            // Run telemetri updater loop (every 3 seconds)
+            setInterval(simulateLiveTelemetry, 3000);
+        }
+
+        function toggleTheme(initOnly = false) {
+            const html = document.documentElement;
+            const themeIcon = document.getElementById('theme-icon');
+            
+            if (initOnly) {
+                // Default to light
+                html.setAttribute('data-theme', 'light');
+                themeIcon.className = 'ti ti-moon text-xl';
+                return;
+            }
+
+            const currentTheme = html.getAttribute('data-theme');
+            if (currentTheme === 'light') {
+                html.setAttribute('data-theme', 'dark');
+                html.classList.add('dark');
+                themeIcon.className = 'ti ti-sun text-xl';
+                showToast('Tema diubah ke Mode Gelap', 'info');
+            } else {
+                html.setAttribute('data-theme', 'light');
+                html.classList.remove('dark');
+                themeIcon.className = 'ti ti-moon text-xl';
+                showToast('Tema diubah ke Mode Terang', 'info');
+            }
+
+            // Cleanly re-draw charts with updated theme colors
+            rebuildCharts();
+        }
+
+        function startLiveClock() {
+            const clockEl = document.getElementById('live-clock');
+            setInterval(() => {
+                const now = new Date();
+                clockEl.textContent = now.toLocaleTimeString('id-ID', { hour12: false });
+            }, 1000);
+        }
+
+        /* ═════════════════════════════════════════════════════════════
+           5. TELEMETRY STREAM SIMULATOR (PULSE ENGINE)
+           ═════════════════════════════════════════════════════════════ */
+        function simulateLiveTelemetry() {
+            if (currentUserRole === '') return; // Guard logic if not logged in
+
+            // Randomly update output and oee for some active machines
+            runtimeMachines.forEach(mch => {
+                if (mch.status === 'running') {
+                    // Random increment of 1-3 components
+                    const increment = Math.floor(Math.random() * 3) + 1;
+                    mch.output += increment;
+                    
+                    // Minor shift in OEE
+                    const shift = (Math.random() * 2 - 1) * 0.2;
+                    mch.oee = parseFloat(Math.min(100, Math.max(70, mch.oee + shift)).toFixed(1));
+                    mch.lastUpdate = 'Baru saja';
+                }
+            });
+
+            // Randomly add a new log event
+            if (Math.random() > 0.4) {
+                const activeMchs = runtimeMachines.filter(m => m.status === 'running');
+                if (activeMchs.length > 0) {
+                    const pickedMch = activeMchs[Math.floor(Math.random() * activeMchs.length)];
+                    const now = new Date();
+                    const timestampStr = now.toLocaleTimeString('id-ID', { hour12: false });
+                    
+                    // Create simulated event
+                    const newLog = {
+                        time: timestampStr,
+                        line: pickedMch.line.split(' - ')[0],
+                        mch: pickedMch.id,
+                        status: 'OK',
+                        qty: Math.floor(Math.random() * 2) + 1,
+                        action: `Mesin ${pickedMch.id} berhasil merakit unit komponen.`
+                    };
+
+                    runtimeLogs.unshift(newLog);
+                    if (runtimeLogs.length > 10) runtimeLogs.pop(); // Keep array thin
+
+                    // Increment corresponding production orders
+                    const matchingPO = runtimeOrders.find(po => po.line === newLog.line && po.status === 'running');
+                    if (matchingPO) {
+                        matchingPO.actual = Math.min(matchingPO.target, matchingPO.actual + newLog.qty);
+                        if (matchingPO.actual >= matchingPO.target) {
+                            matchingPO.status = 'completed';
+                            showToast(`Order ${matchingPO.id} Selesai diproduksi!`, 'success');
+                        }
+                    }
+                }
+            }
+
+            // Sync visual UI elements
+            updateOeeKPIDashboard();
+            renderActiveViewData();
+        }
+
+        /* ═════════════════════════════════════════════════════════════
+           6. LOGIN / SECURITY & NAVIGATION WORKFLOW
+           ═════════════════════════════════════════════════════════════ */
+        function selectLoginRole(role) {
+            const btns = document.querySelectorAll('.role-btn');
+            btns.forEach(btn => {
+                btn.classList.remove('border-blue-600', 'bg-blue-50/50', 'dark:bg-blue-950/20', 'text-blue-700', 'dark:text-blue-400');
+                btn.classList.add('border-slate-200', 'dark:border-slate-800', 'text-slate-600', 'dark:text-slate-400');
+            });
+
+            // Highlight target
+            const eventTarget = window.event.currentTarget;
+            eventTarget.classList.remove('border-slate-200', 'dark:border-slate-800', 'text-slate-600', 'dark:text-slate-400');
+            eventTarget.classList.add('border-blue-600', 'bg-blue-50/50', 'dark:bg-blue-950/20', 'text-blue-700', 'dark:text-blue-400');
+
+            // Set state variable
+            selectedRole = role;
+
+            // Automatically pre-fill default dummy names to make login smooth
+            const userField = document.getElementById('login-username');
+            if (role === 'Operator') {
+                userField.value = 'budi.operator@ptxyz.co.id';
+            } else if (role === 'Supervisor') {
+                userField.value = 'siti.spv@ptxyz.co.id';
+            } else if (role === 'Manajer') {
+                userField.value = 'ahmad.manager@ptxyz.co.id';
+            } else {
+                userField.value = 'it.admin@ptxyz.co.id';
+            }
+        }
+
+        function handleLogin() {
+            currentUserRole = selectedRole;
+            const userField = document.getElementById('login-username').value;
+            
+            // Parse initials
+            const nameParts = userField.split('@')[0].split('.');
+            currentUserName = nameParts.map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
+            currentUserEmail = userField;
+
+            // Apply credentials visual
+            document.getElementById('profile-name').textContent = currentUserName;
+            document.getElementById('profile-role').textContent = currentUserRole;
+            
+            // Set initials
+            const initials = currentUserName.split(' ').map(n => n[0]).join('').substring(0, 2);
+            document.getElementById('profile-initials').textContent = initials;
+
+            // Close login overlay
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('app-workspace').classList.remove('hidden');
+
+            showToast(`Masuk sebagai ${currentUserName} (${currentUserRole})`, 'success');
+
+            // Enforce Sidebar dynamic visibilities based on current user's security matrix
+            enforceSecurityNavigation();
+            
+            // Navigate to first authorized module
+            const allowedModules = MODULE_META.filter(mod => activeRBACMatrix[currentUserRole][mod.id]);
+            if (allowedModules.length > 0) {
+                changeModule(allowedModules[0].id);
+            } else {
+                changeModule('dashboard');
+            }
+        }
+
+        function handleLogout() {
+            currentUserRole = '';
+            document.getElementById('app-workspace').classList.add('hidden');
+            document.getElementById('login-screen').classList.remove('hidden');
+            showToast('Anda telah logout dari sistem.', 'info');
+        }
+
+        function toggleSidebar() {
+            const sidebar = document.getElementById('sidebar-panel');
+            sidebar.classList.toggle('-translate-x-full');
+            sidebar.classList.toggle('md:translate-x-0');
+        }
+
+        function enforceSecurityNavigation() {
+            // Traverse all navigation buttons in side drawer and toggle visibility according to active user matrix
+            MODULE_META.forEach(mod => {
+                const navBtn = document.getElementById(`nav-${mod.id}`);
+                if (navBtn) {
+                    const isAllowed = activeRBACMatrix[currentUserRole][mod.id];
+                    if (isAllowed) {
+                        navBtn.classList.remove('rbac-hidden');
+                    } else {
+                        navBtn.classList.add('rbac-hidden');
+                    }
+                }
+            });
+        }
+
+        function changeModule(moduleId) {
+            // Security fallback check
+            const hasPermission = activeRBACMatrix[currentUserRole][moduleId];
+            
+            // De-select all side-items
+            document.querySelectorAll('.nav-item').forEach(item => {
+                item.classList.remove('sidebar-item-active');
+            });
+
+            // Activate specific item
+            const activeNavBtn = document.getElementById(`nav-${moduleId}`);
+            if (activeNavBtn) activeNavBtn.classList.add('sidebar-item-active');
+
+            // Hide all sub-panels
+            document.querySelectorAll('#module-container > section').forEach(sect => {
+                sect.classList.add('hidden');
+            });
+
+            // Setup display header title
+            const targetMeta = MODULE_META.find(m => m.id === moduleId);
+            document.getElementById('current-module-title').innerHTML = `
+                <i class="ti ${getModuleIcon(moduleId)} text-xl text-blue-600"></i>
+                ${targetMeta ? targetMeta.name : 'Console Panel'}
+            `;
+
+            // If user has no authorization to view this, show dynamic blocked container
+            if (!hasPermission) {
+                const activeSect = document.getElementById(`module-${moduleId}`);
+                if (activeSect) {
+                    activeSect.classList.remove('hidden');
+                    activeSect.innerHTML = `
+                        <div class="access-denied-container custom-card p-10 max-w-lg mx-auto mt-12 bg-rose-50/50 dark:bg-rose-950/10 border-rose-200 dark:border-rose-900">
+                            <div class="p-4 bg-rose-600 text-white rounded-full mb-4 shadow-lg shadow-rose-500/20">
+                                <i class="ti ti-shield-lock text-3xl"></i>
+                            </div>
+                            <h3 class="text-lg font-bold text-slate-800 dark:text-white">Akses Dibatasi Sistem</h3>
+                            <p class="text-xs text-slate-500 mt-2 max-w-sm">Peran login Anda saat ini (*${currentUserRole}*) tidak diizinkan mengakses modul <b>${targetMeta.name}</b>.</p>
+                            <div class="mt-6 flex gap-3">
+                                <button onclick="changeModule('dashboard')" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold rounded-lg text-xs transition-all">
+                                    Kembali ke Dashboard
+                                </button>
+                                <button onclick="handleLogout()" class="px-4 py-2 bg-red-600 hover:bg-red-700 text-white font-semibold rounded-lg text-xs transition-all shadow-lg shadow-red-500/10">
+                                    Ganti Akun Kerja
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }
+                return;
+            }
+
+            // Show normal layout view
+            const activeSect = document.getElementById(`module-${moduleId}`);
+            if (activeSect) {
+                activeSect.classList.remove('hidden');
+            }
+
+            currentModule = moduleId;
+            
+            // Run view component specific setup initializers
+            rebuildCharts();
+            renderActiveViewData();
+        }
+
+        function getModuleIcon(moduleId) {
+            switch(moduleId) {
+                case 'dashboard': return 'ti-layout-dashboard';
+                case 'oee': return 'ti-chart-dots-3';
+                case 'produksi': return 'ti-package';
+                case 'mesin': return 'ti-settings-2';
+                case 'quality': return 'ti-clipboard-check';
+                case 'prodorder': return 'ti-list-check';
+                case 'laporan': return 'ti-chart-bar';
+                case 'rbac': return 'ti-shield-lock';
+                default: return 'ti-factory';
+            }
+        }
+
+        /* ═════════════════════════════════════════════════════════════
+           7. CALCULATORS & STATISTICAL AGGREGATIONS
+           ═════════════════════════════════════════════════════════════ */
+        function updateOeeKPIDashboard() {
+            // Sum global actual vs target values of live line machines to derive dynamic live indices
+            const activeMchs = runtimeMachines.filter(m => m.status === 'running');
+            if (activeMchs.length === 0) return;
+
+            let sumOee = 0;
+            let sumOutput = 0;
+            activeMchs.forEach(m => {
+                sumOee += m.oee;
+                sumOutput += m.output;
+            });
+
+            const avgOee = (sumOee / activeMchs.length).toFixed(1);
+            
+            const oeeKpiVal = document.getElementById('kpi-oee-value');
+            if (oeeKpiVal) oeeKpiVal.textContent = `${avgOee}%`;
+
+            const yieldKpiVal = document.getElementById('kpi-yield-value');
+            if (yieldKpiVal) yieldKpiVal.textContent = `${sumOutput.toLocaleString()} unit`;
+        }
+
+        /* ═════════════════════════════════════════════════════════════
+           8. DYNAMIC DRAW ENGINE / DATA TABLE RENDERS
+           ═════════════════════════════════════════════════════════════ */
+        function renderActiveViewData() {
+            // Route rendering to specific sub-modules
+            if (currentModule === 'dashboard') {
+                renderDashboardLiniMetrics();
+                renderDashboardLogFeed();
+            } else if (currentModule === 'mesin') {
+                renderMachineGrid();
+            } else if (currentModule === 'quality') {
+                renderQualityMatrix();
+            } else if (currentModule === 'prodorder') {
+                renderPOAntrean();
+            } else if (currentModule === 'rbac') {
+                renderRBACMatrixPanel();
+            }
+        }
+
+        function renderDashboardLiniMetrics() {
+            const lineContainer = document.getElementById('dashboard-production-lines');
+            if (!lineContainer) return;
+
+            // Target per line aggregations
+            const linesSummary = [
+                { id: 'Lini A', name: 'Lini A - Presisi Bodi', target: 800, actual: 0, oeeSum: 0, mchCount: 0 },
+                { id: 'Lini B', name: 'Lini B - Perakitan Chassis', target: 600, actual: 0, oeeSum: 0, mchCount: 0 },
+                { id: 'Lini C', name: 'Lini C - Pengujian Mesin', target: 500, actual: 0, oeeSum: 0, mchCount: 0 }
+            ];
+
+            runtimeMachines.forEach(mch => {
+                const lineRef = linesSummary.find(l => mch.line.startsWith(l.id));
+                if (lineRef) {
+                    lineRef.actual += mch.output;
+                    if (mch.status === 'running') {
+                        lineRef.oeeSum += mch.oee;
+                        lineRef.mchCount++;
+                    }
+                }
+            });
+
+            lineContainer.innerHTML = linesSummary.map(l => {
+                const lineOee = l.mchCount > 0 ? (l.oeeSum / l.mchCount).toFixed(1) : '0';
+                const progressPct = Math.min(100, Math.round((l.actual / l.target) * 100));
+                
+                return `
+                    <div class="p-4 bg-slate-50 dark:bg-slate-800/20 border border-slate-100 dark:border-slate-800 rounded-xl space-y-3">
+                        <div class="flex justify-between items-center">
+                            <span class="font-bold text-slate-800 dark:text-white text-sm">${l.id}</span>
+                            <span class="text-xs px-2.5 py-1 bg-blue-100 dark:bg-blue-950 text-blue-800 dark:text-blue-300 rounded-full font-bold">OEE: ${lineOee}%</span>
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs text-slate-500 mb-1">
+                                <span>Output Lini</span>
+                                <span>${l.actual} / ${l.target} unit</span>
+                            </div>
+                            <div class="w-full bg-slate-200 dark:bg-slate-800 h-2.5 rounded-full overflow-hidden">
+                                <div class="bg-blue-600 h-full rounded-full transition-all duration-500" style="width: ${progressPct}%"></div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderDashboardLogFeed() {
+            const tbody = document.getElementById('live-log-tbody');
+            if (!tbody) return;
+
+            tbody.innerHTML = runtimeLogs.map(log => `
+                <tr class="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/30">
+                    <td class="py-3 px-4 font-mono font-medium">${log.time}</td>
+                    <td class="py-3 px-4">${log.line}</td>
+                    <td class="py-3 px-4 font-semibold">${log.mch}</td>
+                    <td class="py-3 px-4">
+                        <span class="px-2 py-0.5 rounded text-[10px] font-bold uppercase ${log.status === 'OK' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400' : 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-400'}">
+                            ${log.status}
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 font-mono">${log.qty}</td>
+                    <td class="py-3 px-4 text-slate-500">${log.action}</td>
+                </tr>
+            `).join('');
+        }
+
+        function renderMachineGrid() {
+            const gridContainer = document.getElementById('machine-matrix-container');
+            if (!gridContainer) return;
+
+            let filteredMchs = runtimeMachines;
+            if (machineFilterStatus !== 'all') {
+                filteredMchs = runtimeMachines.filter(m => m.status === machineFilterStatus);
+            }
+
+            gridContainer.innerHTML = filteredMchs.map(m => {
+                let statusBadgeColor = 'bg-emerald-500/10 text-emerald-600';
+                let statusText = 'Running';
+                if (m.status === 'idle') {
+                    statusBadgeColor = 'bg-amber-500/10 text-amber-600';
+                    statusText = 'Idle';
+                } else if (m.status === 'breakdown') {
+                    statusBadgeColor = 'bg-red-500/10 text-red-600';
+                    statusText = 'Breakdown';
+                }
+
+                return `
+                    <div class="custom-card p-5 relative flex flex-col justify-between">
+                        <div>
+                            <div class="flex items-center justify-between mb-3">
+                                <div>
+                                    <h4 class="font-bold text-slate-800 dark:text-white text-base">${m.id}</h4>
+                                    <span class="text-[11px] text-slate-500">${m.type}</span>
+                                </div>
+                                <span class="px-2.5 py-1 rounded-lg text-xs font-bold uppercase ${statusBadgeColor}">
+                                    ${statusText}
+                                </span>
+                            </div>
+                            
+                            <div class="space-y-2 border-t border-slate-100 dark:border-slate-800 pt-3">
+                                <div class="flex justify-between text-xs">
+                                    <span class="text-slate-500">Lini Pabrik</span>
+                                    <span class="font-semibold text-slate-800 dark:text-white">${m.line}</span>
+                                </div>
+                                <div class="flex justify-between text-xs">
+                                    <span class="text-slate-500">Operator</span>
+                                    <span class="font-semibold text-slate-800 dark:text-white">${m.operator}</span>
+                                </div>
+                                <div class="flex justify-between text-xs">
+                                    <span class="text-slate-500">OEE Aktif</span>
+                                    <span class="font-mono font-bold ${m.oee < 80 && m.status === 'running' ? 'text-rose-600' : 'text-slate-800 dark:text-white'}">${m.status === 'running' ? m.oee + '%' : '0%'}</span>
+                                </div>
+                                <div class="flex justify-between text-xs">
+                                    <span class="text-slate-500">Total Output</span>
+                                    <span class="font-mono font-bold text-slate-800 dark:text-white">${m.output} unit</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="border-t border-slate-100 dark:border-slate-800 pt-3 mt-4 flex items-center justify-between gap-2">
+                            <span class="text-[10px] text-slate-400">Sensor Sync: ${m.lastUpdate}</span>
+                            <button onclick="handleMachineTuneUp('${m.id}')" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-[10px] uppercase transition-all">
+                                Tune-Up Mesin
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function filterMachinesByStatus(status) {
+            machineFilterStatus = status;
+            renderMachineGrid();
+        }
+
+        function handleMachineTuneUp(mchId) {
+            const targetMch = runtimeMachines.find(m => m.id === mchId);
+            if (!targetMch) return;
+
+            if (targetMch.status === 'breakdown') {
+                targetMch.status = 'running';
+                targetMch.oee = 80.0;
+                targetMch.lastUpdate = 'Baru saja diservis';
+                showToast(`Mesin ${mchId} sukses diperbaiki dan kembali beroperasi!`, 'success');
+                dismissAlarm();
+            } else {
+                targetMch.oee = Math.min(100, targetMch.oee + 2.5);
+                showToast(`Kalibrasi laser dan motor mesin ${mchId} selesai dilakukan.`, 'success');
+            }
+            renderActiveViewData();
+        }
+
+        function renderQualityMatrix() {
+            // Render Pareto progress bars
+            const paretoContainer = document.getElementById('quality-defect-modes');
+            if (paretoContainer) {
+                const totalQty = runtimeDefectPareto.reduce((sum, item) => sum + item.qty, 0);
+                paretoContainer.innerHTML = runtimeDefectPareto.map(item => {
+                    const pct = totalQty > 0 ? Math.round((item.qty / totalQty) * 100) : 0;
+                    return `
+                        <div>
+                            <div class="flex justify-between text-xs mb-1">
+                                <span class="font-semibold text-slate-700 dark:text-slate-300">${item.mode}</span>
+                                <span class="font-bold text-slate-900 dark:text-white">${item.qty} pcs (${pct}%)</span>
+                            </div>
+                            <div class="w-full bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+                                <div class="${item.color} h-full rounded-full" style="width: ${pct}%"></div>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            // Render inspection list
+            const inspTbody = document.getElementById('quality-inspection-list');
+            if (inspTbody) {
+                inspTbody.innerHTML = runtimeInspections.map(item => `
+                    <tr class="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/30">
+                        <td class="py-3 px-4 font-mono font-semibold">${item.id}</td>
+                        <td class="py-3 px-4 font-medium">${item.name}</td>
+                        <td class="py-3 px-4">
+                            <span class="px-2.5 py-0.5 rounded text-[10px] font-bold uppercase ${item.status === 'Pass' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400' : 'bg-red-100 text-red-800 dark:bg-red-950/40 dark:text-red-400'}">
+                                ${item.status}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-slate-500">${item.defect}</td>
+                        <td class="py-3 px-4 font-mono text-slate-500">${item.acc}</td>
+                    </tr>
+                `).join('');
+            }
+        }
+
+        function renderPOAntrean() {
+            const tbody = document.getElementById('prodorder-tbody');
+            if (!tbody) return;
+
+            tbody.innerHTML = runtimeOrders.map(po => {
+                const pct = Math.round((po.actual / po.target) * 100);
+                
+                let badgeClass = 'bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-400';
+                let statusLabel = 'Berjalan';
+                if (po.status === 'completed') {
+                    badgeClass = 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-400';
+                    statusLabel = 'Selesai';
+                } else if (po.status === 'planned') {
+                    badgeClass = 'bg-slate-100 text-slate-600 dark:bg-slate-800/40 dark:text-slate-400';
+                    statusLabel = 'Direncanakan';
+                }
+
+                return `
+                    <tr class="border-b border-slate-100 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/30">
+                        <td class="py-3 px-4 font-mono font-bold">${po.id}</td>
+                        <td class="py-3 px-4 font-medium">${po.product}</td>
+                        <td class="py-3 px-4 font-mono">${po.target}</td>
+                        <td class="py-3 px-4 font-mono">${po.actual}</td>
+                        <td class="py-3 px-4">
+                            <div class="flex items-center gap-3">
+                                <div class="w-24 bg-slate-100 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
+                                    <div class="bg-blue-600 h-full rounded-full" style="width: ${pct}%"></div>
+                                </div>
+                                <span class="font-mono text-slate-500 font-semibold">${pct}%</span>
+                            </div>
+                        </td>
+                        <td class="py-3 px-4 text-slate-500 font-mono text-[11px]">${po.deadline}</td>
+                        <td class="py-3 px-4">
+                            <span class="px-2.5 py-1 rounded text-[10px] font-bold uppercase ${badgeClass}">
+                                ${statusLabel}
+                            </span>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function populateFormSelectors() {
+            const selectMch = document.getElementById('form-machine-id');
+            const selectPO = document.getElementById('form-po-id');
+            
+            if (selectMch) {
+                selectMch.innerHTML = runtimeMachines.map(m => `
+                    <option value="${m.id}">${m.id} — ${m.line.split(' - ')[0]} (${m.type})</option>
+                `).join('');
+            }
+
+            if (selectPO) {
+                selectPO.innerHTML = runtimeOrders.filter(p => p.status === 'running').map(po => `
+                    <option value="${po.id}">${po.id} — ${po.product}</option>
+                `).join('');
+            }
+        }
+
+        function submitProductionLog(event) {
+            event.preventDefault();
+
+            // Validate write permission
+            const hasWritePermission = activeRBACMatrix[currentUserRole]['produksi'];
+            if (!hasWritePermission) {
+                showToast('Akses ditolak: Peran Anda tidak diizinkan memodifikasi log produksi.', 'error');
+                return;
+            }
+
+            const mchId = document.getElementById('form-machine-id').value;
+            const poId = document.getElementById('form-po-id').value;
+            const actualQty = parseInt(document.getElementById('form-actual-qty').value);
+            const defectQty = parseInt(document.getElementById('form-defect-qty').value);
+            const dtMins = parseInt(document.getElementById('form-downtime-mins').value);
+            const dtReason = document.getElementById('form-downtime-reason').value;
+
+            // Apply yield increment to target machine
+            const targetMch = runtimeMachines.find(m => m.id === mchId);
+            if (targetMch) {
+                targetMch.output += actualQty;
+                if (dtMins > 0) {
+                    targetMch.status = 'idle';
+                    targetMch.oee = Math.max(40, targetMch.oee - 10.5); // penalty to OEE score
+                } else {
+                    targetMch.status = 'running';
+                }
+                targetMch.lastUpdate = 'Baru saja diupdate manual';
+            }
+
+            // Apply progress increment to corresponding order
+            const targetPO = runtimeOrders.find(po => po.id === poId);
+            if (targetPO) {
+                targetPO.actual = Math.min(targetPO.target, targetPO.actual + actualQty);
+                if (targetPO.actual >= targetPO.target) {
+                    targetPO.status = 'completed';
+                    showToast(`Siklus order ${poId} selesai sepenuhnya!`, 'success');
+                }
+            }
+
+            // Log event trace
+            const now = new Date();
+            const timestampStr = now.toLocaleTimeString('id-ID', { hour12: false });
+            runtimeLogs.unshift({
+                time: timestampStr,
+                line: targetMch ? targetMch.line.split(' - ')[0] : 'Lini Utama',
+                mch: mchId,
+                status: dtMins > 0 ? 'IDLE' : 'OK',
+                qty: actualQty,
+                action: `Log manual operator: Output ${actualQty} unit, Defect ${defectQty} unit.`
+            });
+
+            // Adjust pareto if defects submitted
+            if (defectQty > 0) {
+                runtimeDefectPareto[0].qty += defectQty; // Increment primary defect category for demo
+                
+                // Add test inspection reject logic dynamically
+                runtimeInspections.unshift({
+                    id: 'C-' + Math.floor(10000 + Math.random() * 90000),
+                    name: targetPO ? targetPO.product : 'Komponen Custom',
+                    status: 'Reject',
+                    defect: 'Cacat Cetak / Defect Input Manual',
+                    acc: '98.0%'
+                });
+                if (runtimeInspections.length > 8) runtimeInspections.pop();
+            }
+
+            showToast('Log Hasil Kerja berhasil disimpan dan direkam.', 'success');
+
+            // Reset inputs
+            document.getElementById('form-actual-qty').value = '';
+            document.getElementById('form-defect-qty').value = '';
+            document.getElementById('form-downtime-mins').value = '0';
+            document.getElementById('form-downtime-reason').value = '';
+
+            // Redirect back to main dashboard automatically
+            changeModule('dashboard');
+        }
+
+        /* ═════════════════════════════════════════════════════════════
+           9. HIGH-PERFORMANCE PLOTTING & THEME COMPLIANCE
+           ═════════════════════════════════════════════════════════════ */
+        function rebuildCharts() {
+            const isDark = document.documentElement.classList.contains('dark');
+            const gridColor = isDark ? '#1F2937' : '#E5E7EB';
+            const labelColor = isDark ? '#9CA3AF' : '#4B5563';
+
+            // Chart 1: Output per Jam (Dashboard)
+            const canvasYield = document.getElementById('chart-yield-hourly');
+            if (canvasYield && currentModule === 'dashboard') {
+                if (chartHourlyYieldRef) chartHourlyYieldRef.destroy();
+                chartHourlyYieldRef = new Chart(canvasYield, {
+                    type: 'line',
+                    data: {
+                        labels: ['07:00', '08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00'],
+                        datasets: [
+                            {
+                                label: 'Yield Aktual (Unit)',
+                                data: [310, 420, 390, 450, 480, 410, 430, 490],
+                                borderColor: '#3B82F6',
+                                backgroundColor: 'rgba(59, 130, 246, 0.05)',
+                                fill: true,
+                                tension: 0.35,
+                                borderWidth: 3
+                            },
+                            {
+                                label: 'Target Ideal',
+                                data: [400, 400, 400, 400, 400, 400, 400, 400],
+                                borderColor: '#10B981',
+                                borderDash: [6, 6],
+                                fill: false,
+                                borderWidth: 1.5,
+                                pointRadius: 0
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { labels: { color: labelColor, font: { family: 'DM Sans', size: 11 } } } },
+                        scales: {
+                            x: { grid: { color: gridColor }, ticks: { color: labelColor, font: { family: 'DM Sans' } } },
+                            y: { grid: { color: gridColor }, ticks: { color: labelColor, font: { family: 'DM Sans' } } }
+                        }
+                    }
+                });
+            }
+
+            // Chart 2: OEE Metrics (OEE Module)
+            const canvasOee = document.getElementById('chart-oee-metrics');
+            if (canvasOee && currentModule === 'oee') {
+                if (chartOeeMetricsRef) chartOeeMetricsRef.destroy();
+                chartOeeMetricsRef = new Chart(canvasOee, {
+                    type: 'bar',
+                    data: {
+                        labels: ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'],
+                        datasets: [
+                            { label: 'Availability', data: [91.2, 92.5, 89.1, 91.0, 93.4, 92.1], backgroundColor: '#3B82F6', borderRadius: 6 },
+                            { label: 'Performance', data: [94.5, 95.0, 93.8, 94.1, 96.2, 95.7], backgroundColor: '#10B981', borderRadius: 6 },
+                            { label: 'Quality', data: [98.1, 98.4, 97.9, 98.5, 98.9, 98.2], backgroundColor: '#F59E0B', borderRadius: 6 }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: { legend: { labels: { color: labelColor, font: { family: 'DM Sans', size: 11 } } } },
+                        scales: {
+                            x: { grid: { display: false }, ticks: { color: labelColor, font: { family: 'DM Sans' } } },
+                            y: { grid: { color: gridColor }, ticks: { color: labelColor, font: { family: 'DM Sans' } }, min: 80, max: 100 }
+                        }
+                    }
+                });
+            }
+
+            // Chart 3: Stock level gauges (Laporan Module)
+            const canvasInv = document.getElementById('chart-inventory-level');
+            if (canvasInv && currentModule === 'laporan') {
+                if (chartInventoryRef) chartInventoryRef.destroy();
+                chartInventoryRef = new Chart(canvasInv, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Terpakai', 'Tersedia', 'Cadangan Darurat'],
+                        datasets: [{
+                            data: [65, 30, 5],
+                            backgroundColor: ['#3B82F6', '#10B981', '#EF4444'],
+                            borderWidth: 0
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '70%',
+                        plugins: { legend: { position: 'bottom', labels: { color: labelColor, boxWidth: 12, font: { family: 'DM Sans', size: 10 } } } }
+                    }
+                });
+            }
+        }
+
+        /* ═════════════════════════════════════════════════════════════
+           10. ADMIN & NOTIFICATION SYSTEM
+           ═════════════════════════════════════════════════════════════ */
+        function triggerInterlockDemo() {
+            // Force status breakdown on MCH-004
+            const targetMch = runtimeMachines.find(m => m.id === 'MCH-004');
+            if (targetMch) {
+                targetMch.status = 'breakdown';
+                targetMch.oee = 35.0;
+                targetMch.lastUpdate = 'Emergency Breakdown!';
+            }
+
+            // Display critical banner
+            document.getElementById('alarm-banner').classList.remove('hidden');
+
+            showToast('CRITICAL ALARM: Interlock diaktifkan pada Lini B!', 'error');
+            
+            // Redirect automatically to status mesin to view
+            changeModule('mesin');
+        }
+
+        function dismissAlarm() {
+            document.getElementById('alarm-banner').classList.add('hidden');
+            
+            // Reset machine back to running
+            const targetMch = runtimeMachines.find(m => m.id === 'MCH-004');
+            if (targetMch && targetMch.status === 'breakdown') {
+                targetMch.status = 'running';
+                targetMch.oee = 84.5;
+                targetMch.lastUpdate = 'Kembali normal';
+            }
+
+            showToast('Alarm ditangani. Kondisi interlock dicabut.', 'success');
+            renderActiveViewData();
+        }
+
+        function showToast(message, type = 'success') {
+            const container = document.body;
+            const toastEl = document.createElement('div');
+            
+            toastEl.className = `fixed bottom-6 right-6 z-[2000] flex items-center gap-3 px-5 py-4 rounded-xl shadow-2xl transition-all duration-300 transform translate-y-10 opacity-0`;
+            
+            let colorClass = 'bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-white';
+            let iconClass = 'ti ti-circle-check text-emerald-500';
+
+            if (type === 'error') {
+                colorClass = 'bg-red-600 text-white border border-red-500';
+                iconClass = 'ti ti-alert-triangle text-white';
+            } else if (type === 'info') {
+                colorClass = 'bg-blue-600 text-white border border-blue-500';
+                iconClass = 'ti ti-info-circle text-white';
+            }
+
+            toastEl.className += ` ${colorClass}`;
+            toastEl.innerHTML = `
+                <i class="${iconClass} text-xl shrink-0"></i>
+                <span class="font-semibold text-sm">${message}</span>
+            `;
+
+            container.appendChild(toastEl);
+
+            // Trigger slide up
+            setTimeout(() => {
+                toastEl.classList.remove('translate-y-10', 'opacity-0');
+                toastEl.classList.add('translate-y-0', 'opacity-100');
+            }, 50);
+
+            // Auto-dismiss after 3.5 seconds
+            setTimeout(() => {
+                toastEl.classList.remove('translate-y-0', 'opacity-100');
+                toastEl.classList.add('translate-y-10', 'opacity-0');
+                setTimeout(() => toastEl.remove(), 300);
+            }, 3500);
+        }
+
+        /* ═════════════════════════════════════════════════════════════
+           11. FILE GENERATORS (EXPORT CSV & PDF SPECIFICATION)
+           ═════════════════════════════════════════════════════════════ */
+        function downloadReport(format) {
+            if (format === 'CSV') {
+                // Compile actual machine statistics to string format
+                let csvContent = "data:text/csv;charset=utf-8,";
+                csvContent += "Mesin ID,Lini,Tipe Alat,Status Operasional,OEE Nilai,Total Output\n";
+                
+                runtimeMachines.forEach(m => {
+                    csvContent += `"${m.id}","${m.line}","${m.type}","${m.status}",${m.oee},${m.output}\n`;
+                });
+
+                const encodedUri = encodeURI(csvContent);
+                const link = document.createElement("a");
+                link.setAttribute("href", encodedUri);
+                link.setAttribute("download", `XYZ_MES_OEE_ShiftA_${new Date().toISOString().split('T')[0]}.csv`);
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+
+                showToast('Laporan CSV sukses diproduksi dan diunduh.', 'success');
+            } else {
+                // Simulated PDF print trigger
+                window.print();
+            }
+        }
+
+        /* ═════════════════════════════════════════════════════════════
+           12. RBAC SETTINGS MANAGER
+           ═════════════════════════════════════════════════════════════ */
+        function renderRBACMatrixPanel() {
+            const tbody = document.getElementById('rbac-matrix-tbody');
+            if (!tbody) return;
+
+            const roles = ['Operator', 'Supervisor', 'Manajer', 'IT Admin'];
+
+            tbody.innerHTML = MODULE_META.map(mod => {
+                const togglesHTML = roles.map(role => {
+                    const isChecked = activeRBACMatrix[role][mod.id] ? 'checked' : '';
+                    
+                    // IT Admin cannot lock itself out of RBAC settings (failsafe rule)
+                    const isDisabled = (role === 'IT Admin' && mod.id === 'rbac') ? 'disabled' : '';
+
+                    return `
+                        <td class="py-3.5 px-4 text-center">
+                            <label class="switch">
+                                <input type="checkbox" ${isChecked} ${isDisabled} onchange="handleTogglePermission('${role}', '${mod.id}', this.checked)">
+                                <span class="slider"></span>
+                            </label>
+                        </td>
+                    `;
+                }).join('');
+
+                return `
+                    <tr class="border-b border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/30">
+                        <td class="py-3.5 px-4 font-semibold text-slate-800 dark:text-white">${mod.name}</td>
+                        ${togglesHTML}
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function handleTogglePermission(role, moduleId, isChecked) {
+            // Guard lock: only active IT Admin can modify these on the fly
+            if (currentUserRole !== 'IT Admin') {
+                showToast('Akses ditolak: Hanya peran IT Admin yang dapat mengubah matriks RBAC.', 'error');
+                renderRBACMatrixPanel(); // Force visual reset
+                return;
+            }
+
+            activeRBACMatrix[role][moduleId] = isChecked;
+        }
+
+        function applyAndSaveRBAC() {
+            // Safeguard confirmation
+            enforceSecurityNavigation();
+            showToast('Konfigurasi Keamanan RBAC berhasil diimplementasikan.', 'success');
+            
+            // Re-draw matrix to keep sync
+            renderRBACMatrixPanel();
+        }
+
+        function resetRBACDefault() {
+            if (currentUserRole !== 'IT Admin') {
+                showToast('Akses ditolak: Hanya peran IT Admin yang dapat mengatur ulang rute RBAC.', 'error');
+                return;
+            }
+
+            activeRBACMatrix = JSON.parse(JSON.stringify(RBAC_DEFAULT_MATRIX));
+            enforceSecurityNavigation();
+            showToast('Matriks dikembalikan ke pengaturan bawaan.', 'info');
+            renderRBACMatrixPanel();
+        }
+    </script>
+</body>
+</html>
